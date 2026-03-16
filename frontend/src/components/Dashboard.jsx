@@ -3,7 +3,7 @@ import {
   Github, Music, Cloud, Twitter, Zap, Activity,
   TrendingUp, GitCommit, GitBranch, Clock, Wind, Droplets,
   MoreVertical, ExternalLink, ChevronRight, CheckCircle2,
-  Calendar, MapPin, Eye
+  Calendar, MapPin, Eye, Play, Pause, SkipBack, SkipForward
 } from 'lucide-react';
 import { 
   RadialBarChart, RadialBar, ResponsiveContainer, PolarAngleAxis,
@@ -61,13 +61,43 @@ const Dashboard = () => {
     weather: null,
     twitter: null,
     productivity: null,
-    activity: []
+    activity: [],
+    isPlaying: false,
+    spotifyError: null
   });
+
+  const handleSpotifyLogin = async () => {
+    try {
+      const response = await api.spotifyLogin();
+      window.location.href = response.data.auth_url;
+    } catch (error) {
+      console.error("Error starting Spotify login:", error);
+      alert("Spotify configuration missing! Please ensure you have added your Client ID and Secret to the backend .env file as instructed in the walkthrough.");
+    }
+  };
+
+  const handleSpotifyControl = async (action) => {
+    try {
+      await api.spotifyControl(action);
+      if (action === 'play') setData(prev => ({ ...prev, isPlaying: true }));
+      if (action === 'pause') setData(prev => ({ ...prev, isPlaying: false }));
+      
+      // Update activity feed with the new action
+      const newActivity = {
+        type: 'spotify',
+        content: `${action.charAt(0).toUpperCase() + action.slice(1)}ed Spotify playback`,
+        time: 'Just now'
+      };
+      setData(prev => ({ ...prev, activity: [newActivity, ...prev.activity] }));
+    } catch (error) {
+      console.error(`Error controlling Spotify (${action}):`, error);
+    }
+  };
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [gh, sp, we, tw, pr, ac] = await Promise.all([
+        const results = await Promise.allSettled([
           api.getGitHubStats(),
           api.getSpotifyStats(),
           api.getWeatherStats(),
@@ -75,16 +105,21 @@ const Dashboard = () => {
           api.getProductivityStats(),
           api.getRecentActivity()
         ]);
+
+        const [gh, sp, we, tw, pr, ac] = results;
+
         setData({
-          github: gh.data,
-          spotify: sp.data,
-          weather: we.data,
-          twitter: tw.data,
-          productivity: pr.data,
-          activity: ac.data
+          github: gh.status === 'fulfilled' ? gh.value.data : null,
+          spotify: sp.status === 'fulfilled' ? sp.value.data : null,
+          weather: we.status === 'fulfilled' ? we.value.data : null,
+          twitter: tw.status === 'fulfilled' ? tw.value.data : null,
+          productivity: pr.status === 'fulfilled' ? pr.value.data : null,
+          activity: ac.status === 'fulfilled' ? ac.value.data : [],
+          isPlaying: (sp.status === 'fulfilled' && sp.value.data?.is_playing) || false,
+          spotifyError: sp.status === 'rejected' && sp.reason.response?.status === 401 ? 'auth' : null
         });
       } catch (error) {
-        console.error("Error fetching dashboard data:", error);
+        console.error("Critical error fetching dashboard data:", error);
       }
     };
     fetchData();
@@ -138,7 +173,10 @@ const Dashboard = () => {
                        <GitHubHeatmap />
                     </div>
 
-                    <button className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group">
+                    <button 
+                      onClick={() => window.open('https://github.com/Prajwal7387', '_blank')}
+                      className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group"
+                    >
                       View Details <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
                     </button>
                   </div>
@@ -147,21 +185,56 @@ const Dashboard = () => {
 
               {/* Spotify Card */}
               <DashboardCard title="Spotify" icon={Music} className="min-h-[400px]">
-                {data.spotify && (
+                {data.spotifyError === 'auth' ? (
+                  <div className="flex flex-col items-center justify-center p-8 bg-slate-900/50 rounded-3xl border border-dashed border-slate-700 h-full">
+                    <Music size={48} className="text-slate-600 mb-4" />
+                    <p className="text-slate-400 font-bold text-center mb-6">Connect your Spotify to see real-time activity</p>
+                    <button 
+                      onClick={handleSpotifyLogin}
+                      className="w-full py-4 bg-primary text-slate-900 font-black rounded-2xl hover:scale-105 transition-all shadow-lg shadow-primary/20"
+                    >
+                      Connect Spotify
+                    </button>
+                  </div>
+                ) : data.spotify && (
                   <div className="flex flex-col h-full">
                     <div className="flex items-start gap-4 mb-6 border-b border-slate-800/50 pb-6">
                        <div className="w-16 h-16 bg-slate-800 rounded-xl overflow-hidden shadow-lg flex-shrink-0 border border-slate-700/50">
                           <img 
-                            src="https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?q=80&w=200&auto=format&fit=crop" 
+                            src={data.spotify.album_art || "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?q=80&w=200&auto=format&fit=crop"} 
                             alt="Album" 
                             className="w-full h-full object-cover"
                           />
                        </div>
                        <div className="min-w-0">
-                          <p className="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">Top Song</p>
+                          <p className="text-slate-500 font-bold text-xs uppercase tracking-widest mb-1">
+                            {data.isPlaying ? 'Now Playing' : 'Last Played'}
+                          </p>
                           <h4 className="text-lg font-black text-white leading-tight truncate">{data.spotify.top_song}</h4>
-                       </div>
-                    </div>
+                          <p className="text-slate-400 text-sm font-semibold truncate ">{data.spotify.artist}</p>
+                        </div>
+                     </div>
+
+                     <div className="flex items-center justify-center gap-6 mb-8 py-2 bg-slate-900/30 rounded-2xl border border-slate-800/30">
+                        <button 
+                          onClick={() => handleSpotifyControl('previous')}
+                          className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all"
+                        >
+                          <SkipBack size={20} fill="currentColor" />
+                        </button>
+                        <button 
+                          onClick={() => handleSpotifyControl(data.isPlaying ? 'pause' : 'play')}
+                          className="w-12 h-12 bg-primary text-slate-900 rounded-full flex items-center justify-center hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20"
+                        >
+                          {data.isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-1" />}
+                        </button>
+                        <button 
+                          onClick={() => handleSpotifyControl('next')}
+                          className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-all"
+                        >
+                          <SkipForward size={20} fill="currentColor" />
+                        </button>
+                     </div>
 
                     <div className="grid grid-cols-2 gap-4 mb-6">
                        <div>
@@ -183,7 +256,10 @@ const Dashboard = () => {
                        ))}
                     </div>
 
-                    <button className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group">
+                    <button 
+                      onClick={() => window.open('https://open.spotify.com/', '_blank')}
+                      className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group"
+                    >
                       View Details <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
                     </button>
                   </div>
@@ -217,7 +293,10 @@ const Dashboard = () => {
                           alt="Weather BG" 
                           className="absolute inset-0 w-full h-full object-cover opacity-20"
                         />
-                        <button className="relative w-full py-2.5 bg-primary overflow-hidden group/btn rounded-xl shadow-lg shadow-primary/20">
+                        <button 
+                          onClick={() => window.open('https://weather.com/', '_blank')}
+                          className="relative w-full py-2.5 bg-primary overflow-hidden group/btn rounded-xl shadow-lg shadow-primary/20"
+                        >
                            <span className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover/btn:translate-x-[100%] transition-transform duration-700"></span>
                            <span className="relative text-slate-900 font-black flex items-center justify-center gap-2">
                              View Details <ChevronRight size={18} />
@@ -240,7 +319,10 @@ const Dashboard = () => {
                        </span>
                        <Twitter size={80} className="absolute right-6 bottom-6 text-primary/5 opacity-40 -z-0" />
                     </div>
-                    <button className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group">
+                    <button 
+                      onClick={() => window.open('https://twitter.com/Prajwal7387', '_blank')}
+                      className="mt-6 w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group"
+                    >
                       View Details <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
                     </button>
                   </div>
@@ -303,7 +385,10 @@ const Dashboard = () => {
                     ))}
                  </div>
 
-                 <button className="mt-8 w-full py-4 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-black rounded-[24px] transition-all flex items-center justify-center gap-2 group">
+                 <button 
+                    onClick={() => window.open('https://github.com/Prajwal7387', '_blank')}
+                    className="mt-8 w-full py-4 bg-[#1e2533] hover:bg-[#252d3d] text-primary font-black rounded-[24px] transition-all flex items-center justify-center gap-2 group"
+                  >
                    View Details <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
                  </button>
                </div>
@@ -328,9 +413,12 @@ const Dashboard = () => {
                     </div>
                  ))}
                  
-                 <button className="w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-slate-400 font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group">
-                    View All Activity <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
-                 </button>
+                  <button 
+                    onClick={() => window.open('https://github.com/Prajwal7387', '_blank')}
+                    className="w-full py-3 bg-[#1e2533] hover:bg-[#252d3d] text-slate-400 font-bold rounded-2xl transition-all flex items-center justify-center gap-2 group"
+                  >
+                     View All Activity <ChevronRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                  </button>
               </div>
            </DashboardCard>
         </div>

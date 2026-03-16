@@ -5,6 +5,11 @@ import random
 import requests
 import os
 from dotenv import load_dotenv
+import spotipy
+from spotipy.oauth2 import SpotifyOAuth
+from django.shortcuts import redirect
+from django.conf import settings
+import json
 
 load_dotenv()
 
@@ -38,21 +43,37 @@ class GitHubStatsView(APIView):
 
 class SpotifyStatsView(APIView):
     def get(self, request):
-        # Mocking realistic data as per user's screenshot
-        data = {
-            "top_song": "Blinding Lights",
-            "artist": "The Weeknd",
-            "minutes_listened": 125,
-            "artists_this_month": 28,
-            "top_5_songs": [
-                "Blinding Lights",
-                "Save Your Tears",
-                "Starboy",
-                "After Hours",
-                "Die For You"
-            ]
-        }
-        return Response(data)
+        token_info = request.session.get('spotify_token')
+        if not token_info:
+            return Response({"error": "Not authenticated with Spotify"}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        try:
+            sp = spotipy.Spotify(auth=token_info['access_token'])
+            # Current playback
+            playback = sp.current_playback()
+            
+            # Recently played
+            recent = sp.current_user_recently_played(limit=5)
+            top_5 = [track['track']['name'] for track in recent['items']]
+            
+            if playback and playback.get('item'):
+                data = {
+                    "top_song": playback['item']['name'],
+                    "artist": playback['item']['artists'][0]['name'],
+                    "is_playing": playback['is_playing'],
+                    "album_art": playback['item']['album']['images'][0]['url'] if playback['item']['album']['images'] else None,
+                    "top_5_songs": top_5
+                }
+            else:
+                data = {
+                    "top_song": top_5[0] if top_5 else "No recent tracks",
+                    "artist": "Various",
+                    "is_playing": False,
+                    "top_5_songs": top_5
+                }
+            return Response(data)
+        except Exception as e:
+            return Response({"error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 class WeatherStatsView(APIView):
     def get(self, request):
@@ -103,3 +124,51 @@ class RecentActivityView(APIView):
             {"type": "spotify", "content": "Listened to Blinding Lights", "time": "Just now"},
         ]
         return Response(data)
+
+class SpotifyPlaybackView(APIView):
+    def post(self, request):
+        token_info = request.session.get('spotify_token')
+        if not token_info:
+            return Response({"error": "Not authenticated"}, status=status.HTTP_401_UNAUTHORIZED)
+            
+        action = request.data.get('action')
+        sp = spotipy.Spotify(auth=token_info['access_token'])
+        
+        try:
+            if action == 'play':
+                sp.start_playback()
+            elif action == 'pause':
+                sp.pause_playback()
+            elif action == 'next':
+                sp.next_track()
+            elif action == 'previous':
+                sp.previous_track()
+            else:
+                return Response({"status": "error", "message": "Invalid action"}, status=status.HTTP_400_BAD_REQUEST)
+                
+            return Response({"status": "success", "action": action})
+        except Exception as e:
+            return Response({"status": "error", "message": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+class SpotifyLoginView(APIView):
+    def get(self, request):
+        sp_oauth = SpotifyOAuth(
+            client_id=os.getenv('SPOTIPY_CLIENT_ID'),
+            client_secret=os.getenv('SPOTIPY_CLIENT_SECRET'),
+            redirect_uri=os.getenv('SPOTIPY_REDIRECT_URI'),
+            scope="user-read-playback-state user-modify-playback-state user-read-recently-played"
+        )
+        auth_url = sp_oauth.get_authorize_url()
+        return Response({"auth_url": auth_url})
+
+class SpotifyCallbackView(APIView):
+    def get(self, request):
+        code = request.GET.get('code')
+        sp_oauth = SpotifyOAuth(
+            client_id=os.getenv('SPOTIPY_CLIENT_ID'),
+            client_secret=os.getenv('SPOTIPY_CLIENT_SECRET'),
+            redirect_uri=os.getenv('SPOTIPY_REDIRECT_URI')
+        )
+        token_info = sp_oauth.get_access_token(code)
+        request.session['spotify_token'] = token_info
+        return redirect('http://localhost:5173/') # Redirect back to frontend

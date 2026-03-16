@@ -4,9 +4,9 @@ import {
   Search, Bell, User, MessageSquare, Briefcase, Info 
 } from 'lucide-react';
 
-const Sidebar = () => (
+const Sidebar = ({ currentView, setCurrentView }) => (
   <aside className="w-72 h-screen fixed left-0 top-0 flex flex-col bg-[#0b0e14]/80 backdrop-blur-xl border-r border-slate-800/50 p-6 z-20">
-    <div className="flex items-center gap-3 mb-12 px-2">
+    <div className="flex items-center gap-3 mb-12 px-2 cursor-pointer" onClick={() => setCurrentView('Dashboard')}>
       <div className="w-10 h-10 bg-slate-800 rounded-xl flex items-center justify-center border border-slate-700/50 shadow-lg shadow-primary/10">
         <div className="w-6 h-4 border-2 border-primary/60 rounded-sm relative">
            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-3 h-1 bg-primary/60"></div>
@@ -18,8 +18,11 @@ const Sidebar = () => (
     </div>
 
     {/* Profile Section */}
-    <div className="mb-10 px-2 py-4 rounded-2xl bg-slate-900/50 border border-slate-800/50 flex flex-col items-center text-center">
-       <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-primary to-blue-600 p-0.5 mb-3">
+    <div 
+      className="mb-10 px-2 py-4 rounded-2xl bg-slate-900/50 border border-slate-800/50 flex flex-col items-center text-center cursor-pointer hover:bg-slate-800/50 transition-colors group"
+      onClick={() => window.open('https://github.com/Prajwal7387', '_blank')}
+    >
+       <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-primary to-blue-600 p-0.5 mb-3 group-hover:scale-105 transition-transform">
           <img 
             src="https://avatars.githubusercontent.com/u/189837652?v=4" 
             alt="Prajwal" 
@@ -32,19 +35,20 @@ const Sidebar = () => (
 
     <nav className="flex-1 space-y-1">
       {[
-        { icon: LayoutDashboard, label: 'Dashboard', active: true },
+        { icon: LayoutDashboard, label: 'Dashboard' },
         { icon: Compass, label: 'API Explorer' },
         { icon: Settings, label: 'Settings' },
       ].map((item) => (
         <button
           key={item.label}
+          onClick={() => setCurrentView(item.label)}
           className={`flex items-center gap-4 w-full px-4 py-3.5 rounded-xl transition-all duration-300 group ${
-            item.active 
+            currentView === item.label 
               ? 'bg-primary/10 text-primary border border-primary/20 shadow-lg shadow-primary/5' 
               : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200'
           }`}
         >
-          <item.icon size={20} className={item.active ? 'text-primary' : 'text-slate-500 group-hover:text-slate-300'} />
+          <item.icon size={20} className={currentView === item.label ? 'text-primary' : 'text-slate-500 group-hover:text-slate-300'} />
           <span className="font-semibold text-sm">{item.label}</span>
         </button>
       ))}
@@ -87,7 +91,10 @@ const Navbar = () => (
         <Briefcase size={20} />
       </button>
       
-      <div className="ml-4 w-10 h-10 rounded-xl bg-slate-800 border border-slate-700/50 p-0.5 shadow-lg overflow-hidden">
+      <div 
+        className="ml-4 w-10 h-10 rounded-xl bg-slate-800 border border-slate-700/50 p-0.5 shadow-lg overflow-hidden cursor-pointer hover:border-primary/50 transition-colors"
+        onClick={() => window.open('https://github.com/Prajwal7387', '_blank')}
+      >
         <img 
           src="https://avatars.githubusercontent.com/u/189837652?v=4" 
           alt="User" 
@@ -98,7 +105,7 @@ const Navbar = () => (
   </header>
 );
 
-const Layout = ({ children }) => {
+const Layout = ({ children, currentView, setCurrentView }) => {
   return (
     <div className="min-h-screen bg-[#0b0e14] text-slate-300 font-sans selection:bg-primary/20 selection:text-primary">
       {/* Background Glows */}
@@ -107,7 +114,7 @@ const Layout = ({ children }) => {
         <div className="absolute bottom-[-10%] left-[-10%] w-[50%] h-[50%] bg-blue-600/5 blur-[120px] rounded-full"></div>
       </div>
       
-      <Sidebar />
+      <Sidebar currentView={currentView} setCurrentView={setCurrentView} />
       <div className="ml-72 flex flex-col min-h-screen">
         <Navbar />
         <main className="mt-20 p-10 flex-1 overflow-x-hidden">

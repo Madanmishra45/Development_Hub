@@ -1,32 +1,19 @@
-# Node.js
-node_modules/
-dist/
-dist-ssr
-*.local
-.eslintcache
-.stylelintcache
+# Environment variables
+.env
 
 # Python
 venv/
-.venv/
 __pycache__/
 *.py[cod]
 *$py.class
-.env
-.pytest_cache/
+*.sqlite3
 db.sqlite3
 
-# OS
+# Node
+node_modules/
+dist/
 .DS_Store
-Thumbs.db
 
-# IDE
+# IDEs
 .vscode/
 .idea/
-*.swp
-*.swo
-
-# Project specific
-backend/db.sqlite3
-frontend/dist/
-frontend/node_modules/
